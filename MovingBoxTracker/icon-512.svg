@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="100" fill="#4f6ef7"/>
+  <!-- Box body -->
+  <rect x="96" y="200" width="320" height="236" rx="16" fill="#fff" fill-opacity="0.95"/>
+  <!-- Box flaps -->
+  <polygon points="96,200 148,132 364,132 416,200" fill="#fff" fill-opacity="0.8"/>
+  <!-- Flap dividing line -->
+  <line x1="256" y1="132" x2="256" y2="200" stroke="#4f6ef7" stroke-width="8"/>
+  <!-- Tape strip on flap -->
+  <rect x="192" y="130" width="128" height="24" rx="8" fill="#f7c24f" fill-opacity="0.9"/>
+  <!-- Tape strip on body -->
+  <rect x="192" y="200" width="128" height="32" rx="8" fill="#f7c24f" fill-opacity="0.9"/>
+  <!-- Number badge -->
+  <circle cx="256" cy="318" r="60" fill="#4f6ef7"/>
+  <text x="256" y="336" text-anchor="middle" font-family="'Helvetica Neue',sans-serif" font-size="58" font-weight="700" fill="#fff">#1</text>
+</svg>

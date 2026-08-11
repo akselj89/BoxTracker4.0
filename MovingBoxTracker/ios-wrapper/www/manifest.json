@@ -1,0 +1,35 @@
+{
+  "id": "./",
+  "name": "BoxTracker",
+  "short_name": "BoxTracker",
+  "description": "Track moving boxes, contents, and destination rooms. Saves privately on this device, with optional backup and sharing.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "background_color": "#1a1a2e",
+  "theme_color": "#4f6ef7",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": [
+    "utilities",
+    "productivity"
+  ],
+  "screenshots": []
+}

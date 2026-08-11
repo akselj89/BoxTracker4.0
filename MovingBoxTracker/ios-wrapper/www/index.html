@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#4f6ef7">
+<meta name="description" content="Track moving boxes, contents, and destination rooms. Saves on this device first, with optional backup and sharing.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BoxTracker">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-itunes-app" content="app-id=REPLACE_WITH_APP_STORE_ID_AFTER_APPROVAL">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.svg">
+<title>BoxTracker</title>
+<style>
+/* ── Base ────────────────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0f0f1a; --bg2:#1a1a2e; --bg3:#252542; --bg4:#2e2e52;
+  --accent:#4f6ef7; --accent-h:#3a58e0; --gold:#f7c24f;
+  --text:#e0e0f0; --text2:#8888aa; --text3:#555577;
+  --border:rgba(255,255,255,0.08); --red:#e05555; --green:#4ade80;
+  --r:14px; --r-sm:8px; --shadow:0 4px 24px rgba(0,0,0,0.5);
+  --hdr:64px;
+}
+html{height:100%;-webkit-tap-highlight-color:transparent;width:100%;max-width:100%;overflow-x:hidden}
+@supports(overflow:clip){html{overflow-x:clip}}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  background:var(--bg);color:var(--text);min-height:100vh;min-height:100dvh;
+  padding-bottom:calc(80px + env(safe-area-inset-bottom));overflow-x:hidden;width:100%;max-width:100%;position:relative}
+@supports(overflow:clip){body{overflow-x:clip}}
+button{font-family:inherit;cursor:pointer;border:none;outline:none}
+input,textarea{font-family:inherit;outline:none;border:none;min-width:0;max-width:100%}
+body>*,header,main,.stats,.chips-wrap,.overlay,.sheet,.setup-card,.box-card,.code-display,.share-btns,.sheet-footer{max-width:100%;min-width:0}
+.code-value,.code-hint,.step-text,.box-label,.box-packed-from,.item-preview,.item-row span{overflow-wrap:anywhere;word-break:break-word}
+
+/* ── Header ─────────────────────────────────────── */
+header{position:sticky;top:0;z-index:100;
+  background:rgba(15,15,26,0.88);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:10px;padding:0 16px;
+  height:var(--hdr);padding-top:env(safe-area-inset-top)}
+.logo{font-size:22px;font-weight:800;letter-spacing:-0.5px;
+  background:linear-gradient(135deg,var(--accent),#a78bfa);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  white-space:nowrap;flex-shrink:0}
+.logo span{font-size:18px}
+.hdr-spacer{flex:1}
+#searchBar{display:flex;align-items:center;gap:8px;
+  background:var(--bg3);border:1.5px solid var(--border);border-radius:24px;
+  padding:0 14px;height:44px;flex:1;max-width:390px;transition:border-color .2s,background .2s,box-shadow .2s}
+#searchBar:focus-within{border-color:var(--accent);background:var(--bg4);box-shadow:0 0 0 3px rgba(79,110,247,0.12)}
+.search-icon{font-size:17px;line-height:1;flex-shrink:0}
+#searchInput{background:transparent;color:var(--text);font-size:16px;
+  flex:1;caret-color:var(--accent)}
+#searchInput::placeholder{color:var(--text2)}
+#clearSearch{background:none;color:var(--text2);font-size:16px;padding:2px;
+  display:none;line-height:1}
+#installBtn,#inviteBtn{background:var(--accent);color:#fff;border-radius:20px;
+  padding:8px 16px;font-size:13px;font-weight:600;white-space:nowrap;
+  transition:background .2s;flex-shrink:0}
+#installBtn:hover,#inviteBtn:hover{background:var(--accent-h)}
+#inviteBtn{background:var(--bg3);color:var(--text);border:1.5px solid var(--border)}
+
+/* ── Sync Status ─────────────────────────────────── */
+#syncBtn{display:flex;align-items:center;gap:6px;
+  background:var(--bg3);border:1.5px solid var(--border);border-radius:20px;
+  padding:6px 10px;font-size:12px;font-weight:600;color:var(--text2);
+  transition:background .2s,border-color .2s;flex-shrink:0;cursor:pointer}
+#syncBtn:hover{background:var(--bg4);border-color:rgba(255,255,255,0.15)}
+.sync-dot{width:8px;height:8px;border-radius:50%;background:var(--text3);flex-shrink:0;transition:background .3s}
+.sync-dot.synced{background:var(--green)}
+.sync-dot.syncing{background:var(--gold);animation:pulse 1s infinite}
+.sync-dot.offline{background:var(--red)}
+.sync-dot.setup{background:var(--text3)}
+.sync-dot.local{background:var(--accent)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+#syncLabel{display:none}
+@media(min-width:500px){#syncLabel{display:inline}}
+
+/* ── Dashboard / project navigation ───────────────────── */
+.dashboard,.tracker-view{display:none}
+body.dashboard-mode .dashboard{display:block}
+body.tracker-mode .tracker-view{display:block}
+body.dashboard-mode #fab{display:none}
+body.dashboard-mode #searchBar,
+body.dashboard-mode #inviteBtn,
+body.dashboard-mode #syncBtn,
+body.dashboard-mode #homeBtn{display:none}
+body.tracker-mode #homeBtn{display:flex}
+.brand-block{display:flex;flex-direction:column;gap:2px;min-width:0;flex-shrink:0}
+.active-project-name{font-size:12px;font-weight:650;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.home-btn{width:38px;height:38px;border-radius:14px;background:var(--bg3);color:var(--text);border:1.5px solid var(--border);
+  align-items:center;justify-content:center;font-size:21px;font-weight:800;flex-shrink:0;transition:background .18s,transform .1s}
+.home-btn:hover{background:var(--bg4)}
+.home-btn:active{transform:scale(.95)}
+.dashboard{padding:24px 16px 32px;width:100%;max-width:1180px;margin:0 auto}
+.dashboard-hero{background:radial-gradient(circle at top left,rgba(79,110,247,.22),transparent 42%),linear-gradient(135deg,rgba(255,255,255,.06),rgba(255,255,255,.015));
+  border:1.5px solid var(--border);border-radius:24px;padding:24px;display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:18px;overflow:hidden}
+.dashboard-kicker{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.12em;color:#aeb9ff;margin-bottom:8px}
+.dashboard h1{font-size:clamp(28px,5vw,44px);letter-spacing:-1.2px;line-height:1.05;margin-bottom:8px;color:#fff}
+.dashboard p{font-size:15px;color:var(--text2);line-height:1.55;max-width:560px}
+.dashboard-new-btn{flex:0 0 auto;white-space:nowrap;box-shadow:0 8px 28px rgba(79,110,247,.28)}
+.project-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:14px}
+.project-card{position:relative;display:flex;gap:14px;min-height:174px;padding:18px;background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.015)),var(--bg2);
+  border:1.5px solid var(--border);border-radius:20px;cursor:pointer;overflow:hidden;transition:transform .18s,box-shadow .18s,border-color .18s}
+.project-card:hover{transform:translateY(-2px);box-shadow:var(--shadow);border-color:rgba(255,255,255,.16)}
+.project-card-icon{width:48px;height:48px;border-radius:16px;background:rgba(79,110,247,.14);display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0}
+.project-card-body{display:flex;flex-direction:column;gap:10px;min-width:0;flex:1}
+.project-card h2{font-size:20px;line-height:1.15;color:#fff;letter-spacing:-.3px;padding-right:36px;overflow-wrap:anywhere}
+.project-card p{font-size:13px;color:var(--text2);line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.project-stats{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+.project-stats span{background:var(--bg3);border:1px solid var(--border);border-radius:999px;padding:6px 10px;font-size:13px;color:var(--text2);font-weight:650}
+.project-stats b{color:var(--text)}
+.project-footer{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--text3);line-height:1.35;flex-wrap:wrap}
+.project-edit-btn,.project-delete-btn{position:absolute;right:14px;width:34px;height:34px;border-radius:12px;font-size:16px;font-weight:800;
+  display:flex;align-items:center;justify-content:center;z-index:2;transition:background .15s,color .15s}
+.project-edit-btn{top:14px;background:rgba(79,110,247,.14);color:#aeb9ff}
+.project-edit-btn:hover{background:rgba(79,110,247,.28);color:#fff}
+.project-delete-btn{top:54px;background:rgba(224,85,85,.12);color:#ff8b8b}
+.project-delete-btn:hover{background:rgba(224,85,85,.26);color:#fff}
+
+/* ── Room Filter Chips ───────────────────────────── */
+.chips-wrap{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  padding:12px 16px 8px;display:flex;gap:8px}
+.chips-wrap::-webkit-scrollbar{display:none}
+.chip{flex-shrink:0;padding:7px 16px;border-radius:20px;font-size:13px;
+  font-weight:600;background:var(--bg3);color:var(--text2);
+  border:1.5px solid var(--border);transition:all .18s;cursor:pointer}
+.chip.active,.chip:hover{color:#fff;border-color:transparent}
+.chip.active{background:var(--accent)}
+
+/* ── Stats bar ───────────────────────────────────── */
+.stats{display:flex;gap:20px;padding:4px 16px 12px;font-size:13px;color:var(--text2)}
+.stats b{color:var(--text)}
+
+/* ── Box Grid ────────────────────────────────────── */
+#boxGrid{display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));
+  gap:14px;padding:0 14px 16px}
+#emptyState{display:none;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:80px 32px;color:var(--text2)}
+#emptyState .emoji{font-size:64px;margin-bottom:16px}
+#emptyState h2{font-size:20px;font-weight:700;color:var(--text);margin-bottom:8px}
+#emptyState p{font-size:14px;line-height:1.6}
+#noResults{display:none;text-align:center;padding:60px 32px;color:var(--text2);font-size:15px}
+
+/* ── Box Card ────────────────────────────────────── */
+.box-card{background:linear-gradient(180deg,rgba(255,255,255,0.035),rgba(255,255,255,0.01)),var(--bg2);
+  border:1.5px solid var(--border);border-radius:var(--r);padding:16px 58px 16px 16px;
+  cursor:pointer;transition:transform .18s,box-shadow .18s,border-color .18s;
+  display:flex;align-items:stretch;gap:12px;position:relative;overflow:hidden;min-height:132px}
+.box-card:hover{transform:translateY(-2px);box-shadow:var(--shadow);border-color:rgba(255,255,255,0.15)}
+.card-main{display:flex;flex-direction:column;gap:14px;min-width:0;flex:1}
+.card-top{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-width:0}
+.box-title-wrap{display:flex;align-items:center;gap:12px;min-width:0;width:100%}
+.box-icon{width:42px;height:42px;border-radius:14px;background:rgba(79,110,247,0.14);
+  display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}
+.box-title-text{min-width:0;display:flex;flex-direction:column;gap:3px}
+.box-num{font-size:23px;font-weight:850;line-height:1.08;letter-spacing:-0.4px;color:#fff;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item-count{font-size:13px;color:var(--text2);font-weight:650;line-height:1.25}
+.card-meta{display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-width:0;width:100%}
+.room-badge{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,0.08);
+  background:color-mix(in srgb,var(--room-color) 8%,rgba(255,255,255,0.08));
+  border:1px solid color-mix(in srgb,var(--room-color) 20%,transparent);
+  border-radius:20px;padding:5px 11px;font-size:13px;font-weight:700;max-width:100%;overflow:hidden;color:var(--text)}
+.room-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;background:var(--room-color,var(--accent))}
+.room-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.box-label,.box-packed-from{font-size:13px;color:var(--text2);line-height:1.35;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.box-packed-from.empty{visibility:hidden}
+.item-preview{font-size:13px;color:var(--text2);line-height:1.45;display:flex;align-items:flex-start;gap:7px;min-width:0}
+.item-preview-icon{flex-shrink:0}
+.preview-text{display:flex;flex-direction:column;gap:3px;min-width:0;max-width:100%}
+.preview-list{display:block;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.preview-list.empty{color:var(--text2);font-style:italic}
+.preview-dot{color:var(--text3);padding:0 2px}
+.item-more{display:block;color:var(--text2);font-weight:650}
+.card-actions{position:absolute;right:12px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;
+  gap:8px;justify-content:center;align-items:center;margin:0;z-index:2}
+.card-btn{width:38px;height:38px;padding:0;border-radius:12px;font-size:17px;font-weight:800;
+  transition:background .15s,color .15s,transform .1s;display:flex;align-items:center;justify-content:center}
+.card-btn:active{transform:scale(0.94)}
+.btn-edit{background:rgba(79,110,247,0.14);color:#9fb0ff}
+.btn-edit:hover{background:rgba(79,110,247,0.28);color:#fff}
+.btn-del{background:rgba(224,85,85,0.12);color:#ff8b8b}
+.btn-del:hover{background:rgba(224,85,85,0.26);color:#fff}
+
+/* ── FAB ─────────────────────────────────────────── */
+#fab{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));right:20px;
+  z-index:90;width:58px;height:58px;border-radius:50%;
+  background:linear-gradient(135deg,var(--accent),#a78bfa);
+  color:#fff;font-size:28px;line-height:1;font-weight:300;
+  box-shadow:0 6px 24px rgba(79,110,247,0.5);
+  transition:transform .18s,box-shadow .18s;display:flex;align-items:center;justify-content:center}
+#fab:hover,#fab:active{transform:scale(1.08);box-shadow:0 8px 32px rgba(79,110,247,0.7)}
+
+/* ── Modals ──────────────────────────────────────── */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:200;
+  display:flex;align-items:flex-end;justify-content:center;
+  opacity:0;pointer-events:none;transition:opacity .22s;backdrop-filter:blur(4px)}
+.overlay.open{opacity:1;pointer-events:auto}
+.sheet{background:var(--bg2);border-radius:20px 20px 0 0;width:100%;max-width:560px;
+  max-height:92vh;display:flex;flex-direction:column;overflow:hidden;
+  transform:translateY(60px);transition:transform .28s cubic-bezier(.22,1,.36,1);
+  padding-bottom:env(safe-area-inset-bottom)}
+.overlay.open .sheet{transform:translateY(0)}
+.sheet-handle{width:36px;height:4px;border-radius:2px;background:var(--bg4);
+  margin:12px auto 0;flex-shrink:0}
+.sheet-header{padding:16px 20px 12px;display:flex;align-items:center;gap:12px;
+  border-bottom:1px solid var(--border)}
+.sheet-title{font-size:18px;font-weight:700;flex:1}
+.sheet-close{background:var(--bg3);color:var(--text2);border-radius:50%;
+  width:32px;height:32px;font-size:18px;display:flex;align-items:center;justify-content:center;
+  transition:background .15s,color .15s}
+.sheet-close:hover{background:var(--bg4);color:var(--text)}
+.sheet-body{flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px;
+  scrollbar-width:thin;scrollbar-color:var(--bg4) transparent}
+.sheet-footer{padding:12px 20px;border-top:1px solid var(--border);display:flex;gap:10px}
+
+/* ── Form Fields ─────────────────────────────────── */
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:13px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px}
+.field input,.field textarea{background:var(--bg3);color:var(--text);
+  border:1.5px solid var(--border);border-radius:var(--r-sm);
+  padding:11px 14px;font-size:15px;transition:border-color .2s,background .2s}
+.field input:focus,.field textarea:focus{border-color:var(--accent);background:var(--bg4)}
+.field input::placeholder,.field textarea::placeholder{color:var(--text2)}
+.field textarea{resize:vertical;min-height:72px;line-height:1.5}
+datalist{display:none}
+
+/* ── Action Buttons ──────────────────────────────── */
+.btn{padding:12px 20px;border-radius:var(--r-sm);font-size:15px;font-weight:600;
+  transition:background .18s,transform .1s;flex:1;text-align:center}
+.btn:active{transform:scale(0.97)}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{background:var(--accent-h)}
+.btn-secondary{background:var(--bg3);color:var(--text2);border:1.5px solid var(--border)}
+.btn-secondary:hover{background:var(--bg4);color:var(--text)}
+.btn-danger{background:rgba(224,85,85,0.15);color:var(--red);border:1.5px solid rgba(224,85,85,0.25)}
+.btn-danger:hover{background:rgba(224,85,85,0.28)}
+
+/* ── Photos inside detail sheet ───────────────────── */
+.photo-section{display:flex;flex-direction:column;gap:10px;background:rgba(255,255,255,0.025);border:1px solid var(--border);border-radius:var(--r);padding:12px}
+.photo-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.photo-title{font-size:13px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px}
+.photo-count{font-size:12px;color:var(--text3);font-weight:650}
+.photo-add-btn{background:var(--bg3);color:var(--text);border:1.5px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;font-size:14px;font-weight:700;transition:background .15s,border-color .15s}
+.photo-add-btn:hover{background:var(--bg4);border-color:rgba(255,255,255,.16)}
+.photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.photo-tile{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--bg3);border:1px solid var(--border);animation:slideIn .18s ease}
+.photo-view{width:100%;height:100%;display:block;background:none;padding:0;border-radius:12px;overflow:hidden}
+.photo-view img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .18s}
+.photo-view:hover img{transform:scale(1.04)}
+.remove-photo{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.62);color:#fff;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+.photo-empty{color:var(--text2);font-size:13px;line-height:1.5;text-align:center;padding:12px 8px;background:var(--bg3);border-radius:var(--r-sm)}
+.photo-note{font-size:12px;color:var(--text3);line-height:1.4}
+.photo-viewer{position:fixed;inset:0;z-index:350;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:calc(68px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom));opacity:0;pointer-events:none;transition:opacity .18s;backdrop-filter:blur(8px)}
+.photo-viewer.open{opacity:1;pointer-events:auto}
+.photo-viewer-inner{position:relative;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.photo-viewer img{max-width:100%;max-height:calc(100% - 64px);object-fit:contain;border-radius:16px;box-shadow:0 12px 42px rgba(0,0,0,.55)}
+.photo-viewer-close{position:fixed;top:calc(14px + env(safe-area-inset-top));right:16px;width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:30px;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.18)}
+.photo-viewer-caption{color:rgba(255,255,255,.78);font-size:13px;font-weight:650;text-align:center}
+.photo-viewer-help{color:rgba(255,255,255,.58);font-size:12px;text-align:center}
+
+/* ── Items list inside detail sheet ─────────────── */
+.items-input-row{display:flex;gap:8px;align-items:center}
+.items-input-row input{background:var(--bg3);color:var(--text);
+  border:1.5px solid var(--border);border-radius:var(--r-sm);
+  padding:10px 14px;font-size:15px;flex:1;transition:border-color .2s}
+.items-input-row input:focus{border-color:var(--accent)}
+.items-input-row input::placeholder{color:var(--text2)}
+.add-item-btn{background:var(--accent);color:#fff;border-radius:var(--r-sm);
+  padding:10px 16px;font-size:15px;font-weight:700;white-space:nowrap;
+  transition:background .15s}
+.add-item-btn:hover{background:var(--accent-h)}
+#itemList{display:flex;flex-direction:column;gap:6px;min-height:40px}
+.item-row{display:flex;align-items:center;gap:10px;
+  background:var(--bg3);border-radius:var(--r-sm);padding:10px 14px;
+  animation:slideIn .18s ease}
+@keyframes slideIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.item-row span{flex:1;font-size:14px;word-break:break-word}
+.del-item{background:none;color:var(--text2);font-size:18px;padding:2px 4px;
+  border-radius:4px;transition:color .15s,background .15s;line-height:1;flex-shrink:0}
+.del-item:hover{color:var(--red);background:rgba(224,85,85,0.12)}
+.items-empty{color:var(--text2);font-size:14px;text-align:center;padding:20px 0}
+.items-count-label{font-size:13px;color:var(--text2);font-weight:600}
+.items-count-label b{color:var(--text)}
+
+/* ── Room color line in detail header ────────────── */
+.detail-room-bar{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.detail-room-dot{width:12px;height:12px;border-radius:50%}
+.detail-room-name{font-size:14px;font-weight:600}
+.detail-packed-from{display:none;color:var(--text2);font-size:13px;font-weight:600;line-height:1.35;margin-top:6px}
+.detail-box-num{font-size:32px;font-weight:900;letter-spacing:-1px;margin-bottom:4px}
+
+/* ── Confirm dialog ──────────────────────────────── */
+.confirm-body{text-align:center;padding:8px 0}
+.confirm-body .confirm-icon{font-size:48px;margin-bottom:12px}
+.confirm-body p{color:var(--text2);font-size:14px;line-height:1.6;margin-top:6px}
+
+/* ── Toast ───────────────────────────────────────── */
+#toast{position:fixed;bottom:calc(90px + env(safe-area-inset-bottom));left:50%;
+  transform:translateX(-50%) translateY(20px);z-index:400;
+  background:var(--bg4);color:var(--text);padding:10px 20px;border-radius:24px;
+  font-size:14px;font-weight:500;box-shadow:0 4px 16px rgba(0,0,0,0.5);
+  opacity:0;pointer-events:none;transition:opacity .22s,transform .22s;white-space:nowrap}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ── Scrollbar global ────────────────────────────── */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:2px}
+
+/* ── Setup Wizard (full-screen) ──────────────────── */
+#setupOverlay{position:fixed;inset:0;z-index:500;
+  background:var(--bg);display:flex;align-items:center;justify-content:center;
+  padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));overflow-y:auto}
+#setupOverlay.hidden{display:none}
+.setup-card{position:relative;background:var(--bg2);border:1.5px solid var(--border);border-radius:20px;
+  width:100%;max-width:480px;padding:34px 28px 28px;display:flex;flex-direction:column;gap:20px}
+.setup-close{position:absolute;top:12px;right:12px;width:42px;height:42px;border-radius:50%;
+  background:var(--bg3);color:var(--text);font-size:22px;display:flex;align-items:center;justify-content:center;
+  border:1.5px solid var(--border);transition:background .15s,color .15s}
+.setup-close:hover{background:var(--bg4);color:#fff}
+.setup-logo{font-size:48px;text-align:center}
+.setup-title{font-size:22px;font-weight:800;text-align:center;
+  background:linear-gradient(135deg,var(--accent),#a78bfa);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.setup-desc{font-size:14px;color:var(--text2);line-height:1.7;text-align:center}
+.setup-warning{font-size:13px;color:var(--gold);line-height:1.55;text-align:center;background:rgba(247,194,79,.08);border:1px solid rgba(247,194,79,.18);border-radius:var(--r-sm);padding:10px 12px}
+.setup-steps{display:flex;flex-direction:column;gap:16px}
+.setup-step{display:flex;align-items:flex-start;gap:14px}
+.step-num{width:28px;height:28px;border-radius:50%;background:var(--bg3);
+  border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;
+  font-size:13px;font-weight:700;color:var(--accent);flex-shrink:0;margin-top:1px}
+.step-text{font-size:13px;color:var(--text2);line-height:1.6}
+.step-text a{color:var(--accent);text-decoration:none}
+.step-text a:hover{text-decoration:underline}
+.step-text strong{color:var(--text)}
+.setup-or{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--text3)}
+.setup-or::before,.setup-or::after{content:'';flex:1;height:1px;background:var(--border)}
+#setupStep1{display:flex;flex-direction:column;gap:16px}
+
+/* ── Sharing Sheet ─────────────────────────────── */
+.code-display{background:var(--bg3);border:1.5px solid var(--border);border-radius:var(--r);
+  padding:20px;text-align:center;display:flex;flex-direction:column;gap:8px}
+.code-value{font-size:32px;font-weight:900;letter-spacing:4px;color:#fff;
+  font-variant-numeric:tabular-nums}
+.code-hint{font-size:12px;color:var(--text2)}
+.share-btns{display:flex;gap:8px}
+.share-btns .btn{flex:1;font-size:14px;padding:10px 16px}
+.divider-label{font-size:13px;color:var(--text2);text-align:center;font-weight:600;
+  display:flex;align-items:center;gap:10px}
+.divider-label::before,.divider-label::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* ── iPhone / small-screen layout ───────────────────── */
+@media(max-width:640px){
+  :root{--hdr:auto}
+  body>*{width:100%;max-width:100vw}
+  header{width:100%;max-width:100vw;height:auto;min-height:calc(64px + env(safe-area-inset-top));flex-wrap:wrap;
+    align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 10px;overflow:hidden}
+  .logo{font-size:20px;max-width:44vw;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .hdr-spacer{display:none}
+  #searchBar{order:10;flex:1 1 100%;width:100%;min-width:0;max-width:100%;height:42px;padding:0 12px}
+  #searchInput{min-width:0;width:100%}
+  #inviteBtn{padding:7px 12px;font-size:13px;max-width:30vw;overflow:hidden;text-overflow:ellipsis}
+  #syncBtn{padding:7px 10px;min-width:34px;justify-content:center}
+  .chips-wrap{width:100%;max-width:100vw;padding:10px 12px 8px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain}
+  .chip{max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
+  .stats{width:100%;max-width:100vw;padding:4px 12px 12px}
+  #boxGrid{width:100%;max-width:100vw;padding:0 12px 16px;gap:12px;overflow:hidden}
+  .box-card{width:100%;min-width:0}
+  .sheet{width:100%;max-width:100vw;max-height:calc(100dvh - env(safe-area-inset-top) - 8px)}
+  .sheet-body,.sheet-header{min-width:0;max-width:100%}
+  #toast{max-width:calc(100vw - 24px);white-space:normal;text-align:center}
+}
+
+@media(max-width:380px){
+  header{gap:6px;padding-left:10px;padding-right:10px}
+  .logo{font-size:18px;max-width:38vw}
+  .logo span{font-size:16px}
+  #inviteBtn{padding:7px 10px;font-size:12px}
+  #syncBtn{padding:7px 9px}
+  .share-btns,.sheet-footer{flex-direction:column}
+  .btn{width:100%}
+}
+
+/* ── Print ───────────────────────────────────────── */
+@media print{
+  body>*:not(#printArea){display:none!important}
+  #printArea{display:block!important}
+  #printArea{margin:0;padding:0}
+  .print-page{page-break-after:always;padding:20mm;font-family:sans-serif;
+    border:3px solid #333;margin:10mm;border-radius:8px}
+  .print-page:last-child{page-break-after:auto}
+  .print-num{font-size:64pt;font-weight:900;line-height:1;margin-bottom:4mm}
+  .print-room{font-size:24pt;font-weight:700;margin-bottom:3mm;color:#555}
+  .print-packed-from{font-size:14pt;color:#666;margin-bottom:3mm}
+  .print-label{font-size:14pt;color:#777;margin-bottom:8mm}
+  .print-divider{border:none;border-top:2px solid #ccc;margin:6mm 0}
+  .print-items-title{font-size:14pt;font-weight:700;margin-bottom:4mm;color:#333}
+  .print-item{font-size:13pt;padding:2mm 0;border-bottom:1px solid #eee;color:#222}
+  .print-item:last-child{border-bottom:none}
+  .print-footer{margin-top:8mm;font-size:10pt;color:#aaa;text-align:right}
+}
+@media screen{#printArea{display:none}}
+
+/* Capacitor iPhone sizing fix */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+  touch-action: pan-y;
+}
+
+* {
+  max-width: 100%;
+}
+
+img,
+svg,
+canvas,
+video {
+  max-width: 100%;
+}
+
+.dashboard,
+.tracker-view,
+header,
+.chips-wrap,
+.stats,
+#boxGrid,
+.project-grid,
+.overlay,
+.sheet,
+.setup-card,
+.box-card,
+.project-card {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+@media (max-width: 640px) {
+  .dashboard {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .dashboard-hero {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .dashboard-new-btn {
+    width: 100%;
+  }
+
+  .project-grid,
+  #boxGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .brand-block,
+  .card-main,
+  .project-card-body,
+  .box-title-text,
+  .preview-text {
+    min-width: 0;
+  }
+
+  .code-value {
+    font-size: clamp(20px, 8vw, 32px);
+    letter-spacing: 2px;
+  }
+}
+
+</style>
+</head>
+<body>
+
+<!-- ── Setup Wizard ── -->
+<div id="setupOverlay" class="hidden">
+  <div class="setup-card">
+    <button class="setup-close" id="closeSetup" aria-label="Close sharing setup">×</button>
+    <div class="setup-logo">📦</div>
+    <div class="setup-title">Share this project</div>
+
+    <div id="setupStep1">
+      <div class="setup-desc" style="font-weight:600;color:var(--text)">Work on the same box list from more than one device.</div>
+      <div class="setup-desc">Create a sharing link for this project, or paste an invite link someone sent you. Your boxes stay on this device unless you turn sharing on.</div>
+      <div class="setup-warning">Anyone with your invite link can view and edit this shared project. Only share it with people you trust.</div>
+      <button class="btn btn-primary" id="createMoveBtn">Create sharing link ✦</button>
+      <div id="configError" style="color:var(--red);font-size:13px;text-align:center;display:none"></div>
+
+      <div class="setup-or" style="margin:4px 0">or join with an invite</div>
+      <div class="field">
+        <label for="joinLinkInput">Invite link or share code</label>
+        <input type="text" id="joinLinkInput" placeholder="Paste invite link or share code" autocomplete="off" autocorrect="off" spellcheck="false">
+      </div>
+      <button class="btn btn-secondary" id="useLinkBtn">Join shared project →</button>
+      <div id="linkError" style="color:var(--red);font-size:13px;text-align:center;display:none"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Main App ── -->
+<header>
+  <button id="homeBtn" class="home-btn" aria-label="Back to projects" title="Projects">←</button>
+  <div class="brand-block">
+    <div class="logo"><span>📦</span> BoxTracker</div>
+    <div id="activeProjectName" class="active-project-name"></div>
+  </div>
+  <div id="searchBar">
+    <span class="search-icon" aria-hidden="true">🔍</span>
+    <input type="search" id="searchInput" placeholder="Find &quot;coffee maker&quot;" autocomplete="off" autocorrect="off">
+    <button id="clearSearch" aria-label="Clear search">✕</button>
+  </div>
+  <div class="hdr-spacer"></div>
+  <button id="inviteBtn" aria-label="Invite someone">🔗 Invite</button>
+  <button id="syncBtn" aria-label="Sync status / Move code">
+    <div class="sync-dot setup" id="syncDot"></div>
+    <span id="syncLabel">—</span>
+  </button>
+  <button id="installBtn" hidden aria-label="Install app">Install App</button>
+</header>
+
+<section id="dashboard" class="dashboard" aria-label="Projects dashboard">
+  <div class="dashboard-hero">
+    <div>
+      <div class="dashboard-kicker">Your box projects</div>
+      <h1>What are you tracking?</h1>
+      <p>Keep each move, storage space, cabin, or room project separate.</p>
+    </div>
+    <button id="newProjectBtn" class="btn btn-primary dashboard-new-btn">+ New Project</button>
+  </div>
+  <div id="projectGrid" class="project-grid"></div>
+</section>
+
+<section id="trackerView" class="tracker-view">
+  <div class="chips-wrap" id="roomChips">
+    <button class="chip active" data-room="">All Boxes</button>
+  </div>
+
+  <div class="stats">
+    <span id="statBoxes"><b>0</b> boxes</span>
+    <span>·</span>
+    <span id="statItems"><b>0</b> items</span>
+  </div>
+
+  <main id="boxGrid"></main>
+
+  <div id="emptyState">
+    <div class="emoji">📦</div>
+    <h2>No boxes yet</h2>
+    <p>Tap the <b>+</b> button to add your first box. Add the destination room, an optional label, then open the box to list what is inside.</p>
+  </div>
+
+  <div id="noResults">No boxes or items match your search.</div>
+</section>
+
+<button id="fab" aria-label="Add box" title="Add box">+</button>
+
+<!-- ── Project Sheet ── -->
+<div class="overlay" id="projectOverlay" role="dialog" aria-modal="true" aria-label="Project">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="sheet-title" id="projectModalTitle">New Project</div>
+      <button class="sheet-close" id="closeProjectModal">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="field">
+        <label for="fldProjectName">Project name</label>
+        <input type="text" id="fldProjectName" placeholder="e.g. Apartment move" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="fldProjectSubtitle">Note <span style="font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></label>
+        <textarea id="fldProjectSubtitle" rows="3" placeholder="e.g. Storage unit, cabin boxes, office relocation…"></textarea>
+      </div>
+    </div>
+    <div class="sheet-footer">
+      <button class="btn btn-secondary" id="cancelProjectModal">Cancel</button>
+      <button class="btn btn-primary" id="saveProjectBtn">Save Project</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Add / Edit Box Sheet ── -->
+<div class="overlay" id="boxOverlay" role="dialog" aria-modal="true" aria-label="Edit box">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="sheet-title" id="boxModalTitle">Add Box</div>
+      <button class="sheet-close" id="closeBoxModal">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="field">
+        <label for="fldNumber">📦 Box number / name</label>
+        <input type="text" id="fldNumber" placeholder="e.g. 1 or Winter coats" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="fldRoom">📍 Destination Room</label>
+        <input type="text" id="fldRoom" placeholder="e.g. Kitchen" list="roomDatalist" autocomplete="off">
+        <datalist id="roomDatalist"></datalist>
+      </div>
+      <div class="field">
+        <label for="fldPackedFrom">From <span style="font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></label>
+        <input type="text" id="fldPackedFrom" placeholder="e.g. Old kitchen cupboard">
+      </div>
+      <div class="field">
+        <label for="fldLabel">🏷️ Label <span style="font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></label>
+        <input type="text" id="fldLabel" placeholder="e.g. Fragile — glasses">
+      </div>
+    </div>
+    <div class="sheet-footer">
+      <button class="btn btn-secondary" id="cancelBoxModal">Cancel</button>
+      <button class="btn btn-primary" id="saveBoxBtn">Save Box</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Box Detail Sheet ── -->
+<div class="overlay" id="detailOverlay" role="dialog" aria-modal="true" aria-label="Box details">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div style="flex:1">
+        <div class="detail-box-num" id="detailNum">Box 1</div>
+        <div class="detail-room-bar">
+          <div class="detail-room-dot" id="detailRoomDot"></div>
+          <div class="detail-room-name" id="detailRoomName"></div>
+        </div>
+        <div class="detail-packed-from" id="detailPackedFrom"></div>
+      </div>
+      <div style="display:flex;gap:8px">
+          <button class="card-btn btn-edit" id="detailEditBtn" aria-label="Edit box" title="Edit">✎</button>
+          <button class="sheet-close" id="closeDetail" aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="sheet-body">
+      <div class="photo-section">
+        <div class="photo-header">
+          <div>
+            <div class="photo-title">📷 Box Photos</div>
+            <div class="photo-count"><b id="photoCountBadge">0</b> photos in this box</div>
+          </div>
+          <button class="photo-add-btn" id="addPhotoBtn">Add Photos</button>
+        </div>
+        <input type="file" id="photoInput" accept="image/*" multiple hidden>
+        <div id="photoGrid" class="photo-grid"></div>
+        <div id="photosEmpty" class="photo-empty">No photos yet — add a photo of the box or its contents.</div>
+        <div class="photo-note">Photos are compressed before saving. You can keep up to 4 photos per box.</div>
+      </div>
+      <div class="items-input-row">
+        <input type="text" id="newItemInput" placeholder="Type an item and press Enter…" autocomplete="off">
+        <button class="add-item-btn" id="addItemBtn">Add</button>
+      </div>
+      <div class="items-count-label"><b id="itemCountBadge">0</b> items in this box</div>
+      <ul id="itemList"></ul>
+      <div id="itemsEmpty" class="items-empty">No items yet — add some above!</div>
+    </div>
+    <div class="sheet-footer">
+      <button class="btn btn-secondary" id="printBoxBtn">🖨️ Print Label</button>
+      <button class="btn btn-primary" id="doneDetailBtn">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Enlarged Photo Viewer ── -->
+<div class="photo-viewer" id="photoViewer" role="dialog" aria-modal="true" aria-label="Enlarged photo">
+  <div class="photo-viewer-inner">
+    <button class="photo-viewer-close" id="closePhotoViewer" aria-label="Close enlarged photo">×</button>
+    <img id="photoViewerImg" alt="Enlarged box photo">
+    <div class="photo-viewer-caption" id="photoViewerCaption"></div>
+    <div class="photo-viewer-help">Tap outside photo to close</div>
+  </div>
+</div>
+
+<!-- ── Delete Confirm Sheet ── -->
+<div class="overlay" id="deleteOverlay" role="dialog" aria-modal="true" aria-label="Confirm delete">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="sheet-title">Delete Box?</div>
+      <button class="sheet-close" id="closeDeleteModal">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="confirm-body">
+        <div class="confirm-icon">🗑️</div>
+        <strong id="deleteBoxLabel">Box 1</strong>
+        <p>This will permanently delete the box and all its contents. This cannot be undone.</p>
+      </div>
+    </div>
+    <div class="sheet-footer">
+      <button class="btn btn-secondary" id="cancelDeleteBtn">Cancel</button>
+      <button class="btn btn-danger" id="confirmDeleteBtn">Delete Box</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Backup & Sharing Sheet ── -->
+<div class="overlay" id="codeOverlay" role="dialog" aria-modal="true" aria-label="Backup and sharing">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="sheet-title">Backup & Sharing</div>
+      <button class="sheet-close" id="closeCodeSheet">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="code-display">
+        <div class="code-hint">Saved on this device</div>
+        <div class="code-value" style="font-size:22px;letter-spacing:0">Local by default</div>
+        <div class="code-hint">Your boxes are stored on this device until you turn on sharing. Export a backup before clearing app data or changing phones.</div>
+      </div>
+      <div class="share-btns">
+        <button class="btn btn-primary" id="exportBtn">Export Backup</button>
+        <button class="btn btn-secondary" id="importBtn">Import Backup</button>
+      </div>
+      <input type="file" id="importFile" accept="application/json" hidden>
+
+      <div class="divider-label">optional sharing</div>
+      <button class="btn btn-secondary" id="setupSyncBtn">Turn on sharing</button>
+
+      <div class="code-display">
+        <div class="code-hint">Share code</div>
+        <div class="code-value" id="codeDisplay">Not shared</div>
+        <div class="code-hint">Use sharing only if you want multiple people editing the same box list. Anyone with the invite can view and edit it.</div>
+      </div>
+      <div class="share-btns">
+        <button class="btn btn-primary" id="copyCodeBtn">Copy Code</button>
+        <button class="btn btn-secondary" id="shareLinkBtn">Share Link</button>
+      </div>
+      <div class="divider-label">or join an existing shared project</div>
+      <div class="field">
+        <label for="switchCodeInput">Invite link or share code</label>
+        <input type="text" id="switchCodeInput" placeholder="Paste invite link or share code" autocomplete="off" autocorrect="off" spellcheck="false">
+      </div>
+      <button class="btn btn-secondary" id="switchCodeBtn">Join Shared Project →</button>
+      <div id="switchError" style="color:var(--red);font-size:13px;text-align:center;display:none"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Invite Sheet ── -->
+<div class="overlay" id="inviteOverlay" role="dialog" aria-modal="true" aria-label="Invite someone">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="sheet-title">Invite Someone</div>
+      <button class="sheet-close" id="closeInviteSheet">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="code-display">
+        <div class="code-hint">Sharing invite</div>
+        <div class="code-value" id="inviteCodeDisplay" style="font-size:22px;letter-spacing:0">Not shared</div>
+        <div class="code-hint" id="inviteHelpText">Turn on sharing first, then invite someone to see and edit the same box list.</div>
+      </div>
+      <div class="share-btns">
+        <button class="btn btn-primary" id="inviteShareBtn">Share Invite</button>
+        <button class="btn btn-secondary" id="inviteCopyBtn">Copy Link</button>
+      </div>
+      <button class="btn btn-secondary" id="inviteSetupSyncBtn">Turn on sharing</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Print Area (visible only when printing) ── -->
+<div id="printArea"></div>
+
+<!-- ── Toast ── -->
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- App logic -->
+<script type="module" src="./app.js"></script>
+</body>
+</html>

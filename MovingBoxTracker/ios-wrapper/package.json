@@ -1,0 +1,22 @@
+{
+  "name": "boxtracker-ios-wrapper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Separate Capacitor iOS wrapper for BoxTracker. The live web app files stay untouched.",
+  "scripts": {
+    "prepare:ios-web": "node scripts/prepare-ios-web.js",
+    "cap:add:ios": "npm run prepare:ios-web && npx cap add ios",
+    "cap:sync:ios": "npm run prepare:ios-web && npx cap sync ios",
+    "cap:open:ios": "npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/ios": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
